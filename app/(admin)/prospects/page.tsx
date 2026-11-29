@@ -85,6 +85,10 @@ export default async function ProspectsPage({ searchParams }: { searchParams: SP
   return (
     <>
       <PageHeader kicker={isAdmin ? 'Sales' : `Hi ${s.name.split(' ')[0]}`} title={isAdmin ? 'Prospects' : 'My prospects'}>
+        <a href={`/api/prospects/export${qs({}).startsWith('?') ? qs({}) : ''}`} className="btn-secondary" download>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+          Download Excel
+        </a>
         <Link href="/prospects/new" className="btn-primary"><Icon name="plus" className="h-4 w-4" />Add prospect</Link>
       </PageHeader>
 
