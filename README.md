@@ -62,7 +62,7 @@ The daily billing job in `vercel.json` turns on automatically after the first de
 5. Also run `supabase/migrations/0003_prospect_routes.sql` once. It adds the Shehena route fields (origin and destinations) to prospects.
 
 ### Pay-now offer (added later)
-Run `supabase/migrations/0004_pay_now_offer.sql` and `0005_offer_title.sql` once in Supabase. Then, on any unpaid invoice that has a monthly subscription line, the **Pay-now offer** box lets you offer several months at a lower price, for example 12 months for TSh 550,000 instead of 12 × 55,000. The offer shows on the invoice, the PDF and the WhatsApp, SMS and email messages until its end date. When the client accepts, or you record a payment that covers the offer, the monthly line becomes one prepaid line and automatic monthly billing skips those months.
+Run `supabase/migrations/0004_pay_now_offer.sql`, `0005_offer_title.sql` and `0006_offer_free_setup.sql` once in Supabase. Then, on any unpaid invoice that has a monthly subscription line, the **Pay-now offer** box lets you offer several months at a lower price, for example 12 months for TSh 550,000 instead of 12 × 55,000. The offer shows on the invoice, the PDF and the WhatsApp, SMS and email messages until its end date. When the client accepts, or you record a payment that covers the offer, the monthly line becomes one prepaid line and automatic monthly billing skips those months.
 
 To run a campaign such as an end-of-year offer, open **Invoices › Offer campaign**: pick the name, months, free months and end date, and it is added to every unpaid invoice with a monthly line, each priced from its own monthly fee. It can also send the offer to each client by SMS or email.
 

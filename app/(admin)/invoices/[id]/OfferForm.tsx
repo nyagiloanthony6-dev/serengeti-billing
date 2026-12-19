@@ -6,7 +6,7 @@ import { suggestedOffer } from '@/lib/offer';
 
 const tzs = (n: number) => 'TSh ' + Math.round(n).toLocaleString('en-US');
 
-export function OfferForm({ invoiceId, monthly, until, title, initial }: { invoiceId: string; monthly: number; until: string; title: string; initial?: { months: number; amount: number; until: string | null; title?: string | null } }) {
+export function OfferForm({ invoiceId, monthly, until, title, initial }: { invoiceId: string; monthly: number; until: string; title: string; initial?: { months: number; amount: number; until: string | null; title?: string | null; freeSetup?: boolean } }) {
   const [months, setMonths] = useState(initial?.months ?? 12);
   const [amount, setAmount] = useState(String(initial?.amount ?? suggestedOffer(monthly, 12)));
   const standard = monthly * months;
@@ -36,6 +36,9 @@ export function OfferForm({ invoiceId, monthly, until, title, initial }: { invoi
           <input id="of-until" name="until" type="date" defaultValue={initial?.until ?? until} className="input" />
         </label>
       </div>
+      <label className="inline-flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" name="free_setup" value="1" defaultChecked={initial?.freeSetup ?? true} className="accent-indigo" /> Setup fee is free
+      </label>
       <p className={`rounded-xl px-3 py-2.5 text-sm ${bad ? 'bg-coral-soft text-coral-ink' : 'bg-teal-soft text-teal-ink'}`}>
         {bad
           ? `The price must be below the normal ${tzs(standard)}.`

@@ -85,6 +85,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-ink">{offerTitle(oinv)}{oinv.offer_until ? ` · until ${fmtDate(oinv.offer_until)}` : ''}</p>
+                  {offer.freeSetup && <p className="mt-1.5 inline-flex rounded-full bg-indigo px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Setup fee is free{offer.setup ? ` · save ${tzs(offer.setup)}` : ''}</p>}
                   <p className="mt-1 text-sm"><span className="font-semibold">{offer.months} months</span> for <span className="num font-bold">{tzs(offer.price)}</span> instead of {offer.months} × {tzs(offer.monthly)} = <span className="num line-through decoration-coral/60">{tzs(offer.standard)}</span>.</p>
                   {Math.abs(offer.payNow - offer.price * offer.vat) > 1 && <p className="mt-0.5 text-xs text-muted">Total to pay now with the other items: <span className="num font-semibold text-ink">{tzs(offer.payNow)}</span></p>}
                 </div>
@@ -116,7 +117,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
               </div>
               {offer && offerLive ? (
                 <div className="grid gap-3">
-                  <p className="text-sm">{offer.months} months for <span className="num font-semibold">{tzs(offer.price)}</span> instead of <span className="num">{tzs(offer.standard)}</span>. Client pays <span className="num font-semibold">{tzs(offer.payNow)}</span> today.</p>
+                  <p className="text-sm">{offer.months} months for <span className="num font-semibold">{tzs(offer.price)}</span> instead of <span className="num">{tzs(offer.standard)}</span>{offer.freeSetup ? ', setup fee free' : ''}. Client pays <span className="num font-semibold">{tzs(offer.payNow)}</span> today.</p>
                   <form action={acceptOffer}>
                     <input type="hidden" name="invoice_id" value={inv.id} />
                     <SubmitButton pendingText="Switching…">Client accepted: switch to {offer.months} months</SubmitButton>
@@ -124,7 +125,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
                   <p className="text-xs text-muted">Recording a payment of {tzs(offer.payNow)} or more switches the invoice automatically.</p>
                   <details>
                     <summary className="cursor-pointer text-sm font-medium text-indigo">Change offer</summary>
-                    <div className="mt-3"><OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date} title={offerTitle(oinv)} initial={{ months: offer.months, amount: offer.price, until: oinv.offer_until ?? null, title: oinv.offer_title }} /></div>
+                    <div className="mt-3"><OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date} title={offerTitle(oinv)} initial={{ months: offer.months, amount: offer.price, until: oinv.offer_until ?? null, title: oinv.offer_title, freeSetup: offer.freeSetup }} /></div>
                   </details>
                   <form action={removeOffer}><input type="hidden" name="invoice_id" value={inv.id} /><button className="text-sm font-medium text-coral-ink hover:underline">Remove offer</button></form>
                 </div>
@@ -132,7 +133,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
                 <>
                   {offer && <p className="mb-3 rounded-xl bg-sunk px-3 py-2 text-sm text-muted">The last offer ended on {fmtDate(oinv.offer_until)}. Set a new end date to offer it again.</p>}
                   <OfferForm invoiceId={inv.id} monthly={monthly} until={yearEnd(today) ?? (inv.due_date > today ? inv.due_date : today)} title={defaultOfferTitle(today)}
-                    initial={offer ? { months: offer.months, amount: offer.price, until: null } : undefined} />
+                    initial={offer ? { months: offer.months, amount: offer.price, until: null, freeSetup: offer.freeSetup } : undefined} />
                 </>
               )}
             </section>

@@ -31,6 +31,7 @@ export function OfferCampaign({ title, until, canSend, open }: { title: string; 
         </div>
         <p className="text-sm text-muted">Each invoice gets its own price from its monthly fee. With 12 months and 2 free, a 55,000 a month client is offered <span className="num font-semibold text-ink">550,000</span> for the year instead of 660,000.</p>
         <div className="grid gap-2 text-sm">
+          <label className="inline-flex items-center gap-2 font-medium"><input type="checkbox" name="free_setup" value="1" defaultChecked className="accent-indigo" /> Setup fee is free</label>
           <label className="inline-flex items-center gap-2"><input type="checkbox" name="replace" value="1" className="accent-indigo" /> Replace offers already on invoices</label>
           {canSend && <label className="inline-flex items-center gap-2"><input type="checkbox" name="send" value="1" className="accent-indigo" /> Send the offer to each client now by SMS / email</label>}
         </div>

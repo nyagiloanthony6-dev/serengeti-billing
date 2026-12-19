@@ -113,8 +113,11 @@ export function InvoicePdf({ inv, client, items, payments, settings }: { inv: In
                 <Text style={[s.bold, { fontSize: 8, color: '#8A5A00', letterSpacing: 0.8 }]}>{offerTitle(inv as OfferInvoice).toUpperCase()}{inv.offer_until ? `  ·  VALID UNTIL ${fmtDate(inv.offer_until).toUpperCase()}` : ''}</Text>
                 <Text style={[s.bold, { fontSize: 8.5, color: '#FFFFFF', backgroundColor: C.teal, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }]}>SAVE {tzs(o.saving)}</Text>
               </View>
-              <Text style={{ marginTop: 6, fontSize: 11 }}>
-                Pay <Text style={s.bold}>{tzs(o.price)}</Text> for <Text style={s.bold}>{o.months} months</Text> instead of {o.months} × {tzs(o.monthly)} = <Text style={{ textDecoration: 'line-through' }}>{tzs(o.standard)}</Text>.
+              {o.freeSetup ? (
+                <Text style={[s.bold, { marginTop: 7, fontSize: 12.5, color: C.indigo }]}>Setup fee is FREE{o.setup ? <Text style={{ fontFamily: 'Helvetica', fontSize: 10, color: C.muted }}>  (normally {tzs(o.setup)})</Text> : null}</Text>
+              ) : null}
+              <Text style={{ marginTop: o.freeSetup ? 3 : 6, fontSize: 11 }}>
+                {o.freeSetup ? 'Plus: pay ' : 'Pay '}<Text style={s.bold}>{tzs(o.price)}</Text> for <Text style={s.bold}>{o.months} months</Text> instead of {o.months} × {tzs(o.monthly)} = <Text style={{ textDecoration: 'line-through' }}>{tzs(o.standard)}</Text>.
               </Text>
               <Text style={[s.muted, { marginTop: 2 }]}>
                 {Math.abs(o.payNow - o.price * o.vat) > 1 ? `Total to pay now with the other items: ${tzs(o.payNow)}. ` : ''}No monthly invoices until the {o.months} months are used.
@@ -125,7 +128,7 @@ export function InvoicePdf({ inv, client, items, payments, settings }: { inv: In
 
         {inv.status !== 'paid' && inv.status !== 'void' && (settings.mobile_money || settings.bank_account_number) ? (
           <View style={[s.box, { marginTop: 20 }]} wrap={false}>
-            <Text style={[s.bold, { marginBottom: 6 }]}>How to pay · use {inv.number} as the reference</Text>
+            <Text style={[s.bold, { marginBottom: 6 }]}>How to pay</Text>
             <View style={[s.row, { gap: 24 }]}>
               {settings.mobile_money ? <View style={{ flex: 1 }}><Text style={s.label}>Mobile money</Text><Text>{settings.mobile_money}</Text></View> : null}
               {settings.bank_account_number ? (
