@@ -1,5 +1,6 @@
 import type { Client, Invoice, Settings } from './types';
-import { fmtDate, tzs } from './format';
+import { fmtDate, tzs, todayTZ } from './format';
+import { offerMessage } from './offer';
 
 export function normalizePhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -25,7 +26,8 @@ export function invoiceMessage(kind: 'new' | 'reminder', inv: Invoice, client: C
       ? `${s.brand_name}: Invoice ${inv.number} for ${tzs(balance)} is ready, due ${fmtDate(inv.due_date)}.`
       : `${s.brand_name}: Reminder, invoice ${inv.number} has ${tzs(balance)} outstanding, due ${fmtDate(inv.due_date)}.`;
   const pay = paymentLines(s);
-  return [`Habari ${client.contact_person || client.name},`, head, ...(pay.length ? ['Pay via:', ...pay] : []), `Ref: ${inv.number}. Asante.`].join('\n');
+  const offer = offerMessage(inv, todayTZ());
+  return [`Habari ${client.contact_person || client.name},`, head, ...(offer ? [offer] : []), ...(pay.length ? ['Pay via:', ...pay] : []), `Ref: ${inv.number}. Asante.`].join('\n');
 }
 
 export function whatsappLink(phone: string | null | undefined, text: string): string {

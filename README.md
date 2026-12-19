@@ -61,6 +61,9 @@ The daily billing job in `vercel.json` turns on automatically after the first de
 4. If someone leaves, click **Turn off access**. Their prospects stay with you.
 5. Also run `supabase/migrations/0003_prospect_routes.sql` once. It adds the Shehena route fields (origin and destinations) to prospects.
 
+### Pay-now offer (added later)
+Run `supabase/migrations/0004_pay_now_offer.sql` once in Supabase. Then, on any unpaid invoice that has a monthly subscription line, the **Pay-now offer** box lets you offer several months at a lower price, for example 12 months for TSh 550,000 instead of 12 × 55,000. The offer shows on the invoice, the PDF and the WhatsApp, SMS and email messages until its end date. When the client accepts, or you record a payment that covers the offer, the monthly line becomes one prepaid line and automatic monthly billing skips those months.
+
 ### Optional: SMS and email
 Add these in Vercel › Settings › Environment Variables, then redeploy:
 - **SMS ([Africa's Talking](https://africastalking.com))**: `AT_USERNAME`, `AT_API_KEY`, and `AT_SENDER_ID` if you have a registered sender name.

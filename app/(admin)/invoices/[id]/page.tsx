@@ -7,7 +7,9 @@ import { invoiceMessage, whatsappLink, smsConfigured, emailConfigured } from '@/
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { SubmitButton } from '@/components/SubmitButton';
-import { deleteDraft, deletePayment, recordPayment, sendInvoiceReminder, setInvoiceStatus } from '../../../actions';
+import { acceptOffer, deleteDraft, deletePayment, recordPayment, removeOffer, sendInvoiceReminder, setInvoiceStatus } from '../../../actions';
+import { monthlyCharge, offerFigures, offerOpen, type OfferInvoice } from '@/lib/offer';
+import { OfferForm } from './OfferForm';
 import type { Client, Invoice, Settings } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +30,12 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
   const open = inv.status === 'sent' || inv.status === 'partially_paid';
   const wa = whatsappLink(client.phone, invoiceMessage(inv.amount_paid > 0 ? 'reminder' : 'new', inv as Invoice, client, settings as Settings));
   const canAutoSend = smsConfigured() || emailConfigured();
+  const today = todayTZ();
+  const oinv = inv as OfferInvoice;
+  const offer = offerFigures(oinv);
+  const offerLive = offerOpen(oinv, today);
+  const monthly = monthlyCharge((items ?? []) as any);
+  const canOffer = (inv.status === 'draft' || open) && !oinv.offer_accepted_at && monthly > 0;
 
   return (
     <>
@@ -72,10 +80,64 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
             <dt className="text-muted">Paid</dt><dd className="num text-right text-teal-ink">{tzs(inv.amount_paid)}</dd>
             <dt className="font-semibold">Balance</dt><dd className={`num text-right text-lg font-bold ${balance > 0 && inv.status !== 'void' ? 'text-coral-ink' : ''}`}>{inv.status === 'void' ? '—' : tzs(balance)}</dd>
           </dl>
+          {offer && offerLive && (
+            <div className="mx-5 mb-5 overflow-hidden rounded-2xl border border-saffron/40 bg-gradient-to-br from-saffron-soft to-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-ink">Pay-now offer{oinv.offer_until ? ` · until ${fmtDate(oinv.offer_until)}` : ''}</p>
+                  <p className="mt-1 text-sm"><span className="font-semibold">{offer.months} months</span> for <span className="num font-bold">{tzs(offer.price)}</span> instead of {offer.months} × {tzs(offer.monthly)} = <span className="num line-through decoration-coral/60">{tzs(offer.standard)}</span>.</p>
+                  {Math.abs(offer.payNow - offer.price * offer.vat) > 1 && <p className="mt-0.5 text-xs text-muted">Total to pay now with the other items: <span className="num font-semibold text-ink">{tzs(offer.payNow)}</span></p>}
+                </div>
+                <span className="num rounded-full bg-teal px-3 py-1 text-xs font-bold text-white">Save {tzs(offer.saving)}</span>
+              </div>
+            </div>
+          )}
           {inv.notes && <p className="border-t border-line px-5 py-4 text-sm text-muted">{inv.notes}</p>}
         </section>
 
         <div className="grid content-start gap-6">
+          {oinv.offer_accepted_at && (
+            <section className="card flex items-start gap-3 p-5">
+              <span className="chip-icon bg-teal-soft text-teal-ink" aria-hidden="true">✓</span>
+              <div className="text-sm">
+                <p className="font-semibold">Client took the pay-now offer</p>
+                <p className="mt-0.5 text-muted">On {fmtDate(oinv.offer_accepted_at.slice(0, 10))}. Covers {fmtDate(inv.period_start)} – {fmtDate(inv.period_end)}. Monthly invoices for this subscription stop until then and start again after.</p>
+              </div>
+            </section>
+          )}
+
+          {canOffer && (
+            <section className="card p-5">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">Pay-now offer</h2>
+                  <p className="mt-0.5 text-sm text-muted">Offer several months at a lower price if they pay now. It shows on the PDF and in WhatsApp, SMS and email messages.</p>
+                </div>
+              </div>
+              {offer && offerLive ? (
+                <div className="grid gap-3">
+                  <p className="text-sm">{offer.months} months for <span className="num font-semibold">{tzs(offer.price)}</span> instead of <span className="num">{tzs(offer.standard)}</span>. Client pays <span className="num font-semibold">{tzs(offer.payNow)}</span> today.</p>
+                  <form action={acceptOffer}>
+                    <input type="hidden" name="invoice_id" value={inv.id} />
+                    <SubmitButton pendingText="Switching…">Client accepted: switch to {offer.months} months</SubmitButton>
+                  </form>
+                  <p className="text-xs text-muted">Recording a payment of {tzs(offer.payNow)} or more switches the invoice automatically.</p>
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium text-indigo">Change offer</summary>
+                    <div className="mt-3"><OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date} initial={{ months: offer.months, amount: offer.price, until: oinv.offer_until ?? null }} /></div>
+                  </details>
+                  <form action={removeOffer}><input type="hidden" name="invoice_id" value={inv.id} /><button className="text-sm font-medium text-coral-ink hover:underline">Remove offer</button></form>
+                </div>
+              ) : (
+                <>
+                  {offer && <p className="mb-3 rounded-xl bg-sunk px-3 py-2 text-sm text-muted">The last offer ended on {fmtDate(oinv.offer_until)}. Set a new end date to offer it again.</p>}
+                  <OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date > today ? inv.due_date : today}
+                    initial={offer ? { months: offer.months, amount: offer.price, until: null } : undefined} />
+                </>
+              )}
+            </section>
+          )}
+
           {open && (
             <section className="card p-5">
               <h2 className="mb-4 font-semibold">Record a payment</h2>

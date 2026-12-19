@@ -3,7 +3,8 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { addDays, todayTZ } from '@/lib/format';
+import { addDays, addMonths, fmtDate, todayTZ } from '@/lib/format';
+import { monthlyCharge, offerFigures, offerOpen, type OfferInvoice } from '@/lib/offer';
 import { runMonthlyBilling, runReminders } from '@/lib/billing';
 import { notifyClient } from '@/lib/notify';
 import type { Client, Invoice, Settings } from '@/lib/types';
@@ -199,6 +200,8 @@ export async function updateInvoice(form: FormData) {
   );
   if (itemErr) throw new Error(itemErr.message);
   await supabase.rpc('recalc_invoice', { p_invoice: id });
+  const monthly = monthlyCharge(clean.map((i) => ({ kind: i.kind ?? 'other', quantity: Number(i.quantity), unit_price: Number(i.unit_price) })) as any);
+  await supabase.from('invoices').update({ offer_monthly: monthly || null }).eq('id', id).is('offer_accepted_at', null).not('offer_months', 'is', null);
   revalidatePath(`/invoices/${id}`);
   revalidatePath('/invoices');
   revalidatePath('/');
@@ -230,6 +233,11 @@ export async function recordPayment(form: FormData) {
   const invoice_id = str(form, 'invoice_id');
   const amount = num(form, 'amount');
   if (amount <= 0) throw new Error('Enter an amount above zero');
+  // A payment that covers the pay-now offer (and is more than the plain balance) means the client took it.
+  const { data: inv } = await supabase.from('invoices').select('*').eq('id', invoice_id).single();
+  if (inv && (str(form, 'take_offer') === '1' || (offerOpen(inv as OfferInvoice, todayTZ()) && amount > Number(inv.total) - Number(inv.amount_paid) + 1 && amount >= (offerFigures(inv as OfferInvoice)?.payNow ?? Infinity) - 1))) {
+    await takeOffer(supabase, invoice_id);
+  }
   const { error } = await supabase.from('payments').insert({
     invoice_id,
     amount,
@@ -303,4 +311,76 @@ export async function runBillingNow() {
   const reminded = await runReminders(supabase);
   revalidatePath('/');
   redirect(`/?billed=${r.invoicesCreated.length}&reminded=${reminded}`);
+}
+
+// ---------- Pay-now offer ----------
+export async function saveOffer(form: FormData) {
+  const supabase = await db();
+  const id = str(form, 'invoice_id');
+  const months = Math.round(num(form, 'months'));
+  const amount = num(form, 'amount');
+  const { data: items } = await supabase.from('invoice_items').select('kind, quantity, unit_price').eq('invoice_id', id);
+  const monthly = monthlyCharge((items ?? []) as any);
+  if (!monthly) throw new Error('This invoice has no monthly subscription line to make an offer on.');
+  if (months < 2 || months > 36) throw new Error('Choose between 2 and 36 months.');
+  if (amount <= 0 || amount >= monthly * months) throw new Error('The offer price must be less than the normal price for those months.');
+  const { error } = await supabase.from('invoices').update({
+    offer_months: months, offer_amount: amount, offer_monthly: monthly,
+    offer_until: str(form, 'until') || null, offer_accepted_at: null,
+  }).eq('id', id);
+  if (error) throw new Error(error.message.includes('offer_') ? 'Run supabase/migrations/0004_pay_now_offer.sql in Supabase first.' : error.message);
+  revalidatePath(`/invoices/${id}`);
+}
+
+export async function removeOffer(form: FormData) {
+  const supabase = await db();
+  const id = str(form, 'invoice_id');
+  await supabase.from('invoices').update({ offer_months: null, offer_amount: null, offer_monthly: null, offer_until: null }).eq('id', id).is('offer_accepted_at', null);
+  revalidatePath(`/invoices/${id}`);
+}
+
+export async function acceptOffer(form: FormData) {
+  const supabase = await db();
+  const id = str(form, 'invoice_id');
+  await takeOffer(supabase, id);
+  revalidatePath(`/invoices/${id}`);
+  revalidatePath('/');
+}
+
+/** Swap the invoice's monthly lines for one prepaid line at the offer price, and mark the
+ *  subscriptions as paid ahead so monthly billing skips those months. */
+async function takeOffer(supabase: Awaited<ReturnType<typeof db>>, id: string) {
+  const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).single();
+  if (!inv) throw new Error('Invoice not found');
+  const o = inv as OfferInvoice;
+  if (o.offer_accepted_at) return;
+  const f = offerFigures(o);
+  if (!f) throw new Error('This invoice has no pay-now offer.');
+  if (!['draft', 'sent', 'partially_paid'].includes(o.status)) throw new Error('Paid or void invoices cannot take an offer.');
+
+  const { data: items } = await supabase.from('invoice_items').select('*').eq('invoice_id', id).order('sort');
+  const monthlyLines = (items ?? []).filter((i: any) => i.kind === 'monthly');
+  if (!monthlyLines.length) throw new Error('This invoice has no monthly line to replace.');
+
+  const start = o.period_start || o.issue_date;
+  const end = addDays(addMonths(start, f.months), -1);
+  const names = Array.from(new Set(monthlyLines.map((i: any) => String(i.description).split(' · ')[0])));
+  const subIds = Array.from(new Set(monthlyLines.map((i: any) => i.subscription_id).filter(Boolean))) as string[];
+
+  const { error: delErr } = await supabase.from('invoice_items').delete().in('id', monthlyLines.map((i: any) => i.id));
+  if (delErr) throw new Error(delErr.message);
+  const { error: insErr } = await supabase.from('invoice_items').insert({
+    invoice_id: id,
+    subscription_id: subIds[0] ?? null,
+    kind: 'monthly',
+    description: `${names.join(' + ')} · ${f.months} months prepaid (${fmtDate(start)} – ${fmtDate(end)}) · pay-now offer, normal price ${f.months} × ${f.monthly.toLocaleString('en-US')}`,
+    quantity: 1,
+    unit_price: f.price,
+    sort: Math.min(...monthlyLines.map((i: any) => Number(i.sort))),
+  });
+  if (insErr) throw new Error(insErr.message);
+
+  await supabase.from('invoices').update({ offer_accepted_at: new Date().toISOString(), period_start: start, period_end: end, status: o.status === 'draft' ? 'sent' : o.status }).eq('id', id);
+  await supabase.rpc('recalc_invoice', { p_invoice: id });
+  if (subIds.length) await supabase.from('subscriptions').update({ prepaid_until: end }).in('id', subIds);
 }

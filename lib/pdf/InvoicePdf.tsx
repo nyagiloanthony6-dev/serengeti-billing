@@ -1,7 +1,8 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { Client, Invoice, InvoiceItem, Payment, Settings } from '../types';
-import { fmtDate, tzs, METHOD_LABEL } from '../format';
+import { fmtDate, tzs, METHOD_LABEL, todayTZ } from '../format';
+import { offerFigures, offerOpen, type OfferInvoice } from '../offer';
 
 const C = { ink: '#15183A', muted: '#5B607E', line: '#DCDFEC', indigo: '#2D2F8F', saffron: '#F2A007', coral: '#E4572E', teal: '#0A6466', sunk: '#F3F4FA' };
 
@@ -102,6 +103,25 @@ export function InvoicePdf({ inv, client, items, payments, settings }: { inv: In
             ))}
           </View>
         ) : null}
+
+        {(() => {
+          const o = offerFigures(inv as OfferInvoice);
+          if (!o || !offerOpen(inv as OfferInvoice, todayTZ())) return null;
+          return (
+            <View style={{ marginTop: 18, borderRadius: 6, borderWidth: 1, borderColor: C.saffron, backgroundColor: '#FFF6E0', padding: 12 }} wrap={false}>
+              <View style={s.between}>
+                <Text style={[s.bold, { fontSize: 8, color: '#8A5A00', letterSpacing: 0.8 }]}>PAY-NOW OFFER{inv.offer_until ? `  ·  VALID UNTIL ${fmtDate(inv.offer_until).toUpperCase()}` : ''}</Text>
+                <Text style={[s.bold, { fontSize: 8.5, color: '#FFFFFF', backgroundColor: C.teal, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }]}>SAVE {tzs(o.saving)}</Text>
+              </View>
+              <Text style={{ marginTop: 6, fontSize: 11 }}>
+                Pay <Text style={s.bold}>{tzs(o.price)}</Text> for <Text style={s.bold}>{o.months} months</Text> instead of {o.months} × {tzs(o.monthly)} = <Text style={{ textDecoration: 'line-through' }}>{tzs(o.standard)}</Text>.
+              </Text>
+              <Text style={[s.muted, { marginTop: 2 }]}>
+                {Math.abs(o.payNow - o.price * o.vat) > 1 ? `Total to pay now with the other items: ${tzs(o.payNow)}. ` : ''}No monthly invoices until the {o.months} months are used.
+              </Text>
+            </View>
+          );
+        })()}
 
         {inv.status !== 'paid' && inv.status !== 'void' && (settings.mobile_money || settings.bank_account_number) ? (
           <View style={[s.box, { marginTop: 20 }]} wrap={false}>

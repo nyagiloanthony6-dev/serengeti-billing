@@ -54,6 +54,8 @@ export async function runMonthlyBilling(db: DB, opts: { notify: boolean; today?:
       }
       continue;
     }
+    // Already paid ahead (pay-now offer): no monthly charge until the prepaid months are used up.
+    if (sub.prepaid_until && period.start <= sub.prepaid_until) sub.monthly_fee = 0;
     if (Number(sub.monthly_fee) > 0) {
       const { data: existing } = await db
         .from('invoice_items')
