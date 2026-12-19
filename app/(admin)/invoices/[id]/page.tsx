@@ -14,7 +14,7 @@ import type { Client, Invoice, Settings } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export default async function InvoicePage({ params, searchParams }: { params: { id: string }; searchParams: { sent?: string } }) {
+export default async function InvoicePage({ params, searchParams }: { params: { id: string }; searchParams: { sent?: string; need?: string; offer_error?: string } }) {
   await requireAdmin();
   const supabase = createClient();
   const [{ data: inv }, { data: items }, { data: payments }, { data: settings }, { data: reminders }] = await Promise.all([
@@ -48,6 +48,15 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
         )}
       </PageHeader>
 
+      {(searchParams.need || searchParams.offer_error) && (
+        <p role="alert" className="mb-6 rounded-xl bg-saffron-soft px-4 py-3 text-sm font-medium text-saffron-ink">
+          {searchParams.offer_error
+            ? searchParams.offer_error
+            : searchParams.need === '0004'
+              ? 'The offer was not saved. In Supabase, run supabase/migrations/0004_pay_now_offer.sql, 0005_offer_title.sql and 0006_offer_free_setup.sql once, then try again.'
+              : `The offer was saved, but ${searchParams.need === '0005' ? 'its name and the free setup fee are' : 'the free setup fee is'} not stored yet. In Supabase, run supabase/migrations/${searchParams.need === '0005' ? '0005_offer_title.sql and 0006_offer_free_setup.sql' : '0006_offer_free_setup.sql'} once, then save the offer again.`}
+        </p>
+      )}
       {searchParams.sent && (
         <p role="status" className={`mb-6 rounded-xl px-4 py-3 text-sm font-medium ${searchParams.sent === 'none' ? 'bg-saffron-soft text-saffron-ink' : 'bg-teal-soft text-teal-ink'}`}>
           {searchParams.sent === 'none'

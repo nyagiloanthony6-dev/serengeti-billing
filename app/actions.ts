@@ -202,7 +202,7 @@ export async function updateInvoice(form: FormData) {
   await supabase.rpc('recalc_invoice', { p_invoice: id });
   const monthly = monthlyCharge(clean.map((i) => ({ kind: i.kind ?? 'other', quantity: Number(i.quantity), unit_price: Number(i.unit_price) })) as any);
   const setupNow = clean.filter((i) => i.kind === 'setup').reduce((a, i) => a + Number(i.quantity) * Number(i.unit_price), 0);
-  await supabase.from('invoices').update({ offer_monthly: monthly || null, offer_setup: setupNow }).eq('id', id).is('offer_accepted_at', null).not('offer_months', 'is', null);
+  await updateInvoiceRow(supabase, id, { offer_monthly: monthly || null, offer_setup: setupNow }, (q) => q.is('offer_accepted_at', null).not('offer_months', 'is', null));
   revalidatePath(`/invoices/${id}`);
   revalidatePath('/invoices');
   revalidatePath('/');
@@ -315,30 +315,54 @@ export async function runBillingNow() {
 }
 
 // ---------- Pay-now offer ----------
+/** Update an invoice, leaving out any offer column the database doesn't have yet (a migration not run).
+ *  Returns the columns that had to be left out, and any other error. */
+async function updateInvoiceRow(supabase: Awaited<ReturnType<typeof db>>, id: string, row: Record<string, unknown>, extra?: (q: any) => any) {
+  const missing: string[] = [];
+  let data = { ...row };
+  for (let i = 0; i < 8; i++) {
+    let q: any = supabase.from('invoices').update(data).eq('id', id);
+    if (extra) q = extra(q);
+    const { error } = await q;
+    if (!error) return { missing, error: null as string | null };
+    const col = error.message.match(/'(offer_[a-z_]+)' column/)?.[1] ?? error.message.match(/column "?(offer_[a-z_]+)"? .*does not exist/)?.[1];
+    if (!col || !(col in data)) return { missing, error: error.message };
+    missing.push(col);
+    const { [col]: _, ...rest } = data;
+    data = rest;
+  }
+  return { missing, error: 'Could not save the offer.' };
+}
+const NEED = (missing: string[]) =>
+  missing.some((c) => ['offer_months', 'offer_amount', 'offer_monthly', 'offer_until', 'offer_accepted_at'].includes(c)) ? '0004'
+  : missing.includes('offer_title') ? '0005' : missing.length ? '0006' : '';
+
 export async function saveOffer(form: FormData) {
   const supabase = await db();
   const id = str(form, 'invoice_id');
+  const back = (q: string) => redirect(`/invoices/${id}?${q}`);
   const months = Math.round(num(form, 'months'));
   const amount = num(form, 'amount');
   const { data: items } = await supabase.from('invoice_items').select('kind, quantity, unit_price').eq('invoice_id', id);
   const monthly = monthlyCharge((items ?? []) as any);
   const free_setup = str(form, 'free_setup') === '1';
-  if (!monthly) throw new Error('This invoice has no monthly subscription line to make an offer on.');
-  if (months < 2 || months > 36) throw new Error('Choose between 2 and 36 months.');
-  if (amount <= 0 || amount >= monthly * months) throw new Error('The offer price must be less than the normal price for those months.');
-  const { error } = await supabase.from('invoices').update({
+  if (!monthly) back('offer_error=' + encodeURIComponent('This invoice has no monthly subscription line to make an offer on.'));
+  if (months < 2 || months > 36) back('offer_error=' + encodeURIComponent('Choose between 2 and 36 months.'));
+  if (amount <= 0 || amount >= monthly * months) back('offer_error=' + encodeURIComponent('The offer price must be less than the normal price for those months.'));
+  const { missing, error } = await updateInvoiceRow(supabase, id, {
     offer_months: months, offer_amount: amount, offer_monthly: monthly,
     offer_until: str(form, 'until') || null, offer_accepted_at: null, offer_title: str(form, 'title') || null,
     offer_free_setup: free_setup, offer_setup: setupCharge((items ?? []) as any),
-  }).eq('id', id);
-  if (error) throw new Error(error.message.includes('offer_') ? 'Run supabase/migrations/0004, 0005 and 0006 (offer files) in Supabase first.' : error.message);
+  });
   revalidatePath(`/invoices/${id}`);
+  if (error) back('offer_error=' + encodeURIComponent(error));
+  if (missing.length) back('need=' + NEED(missing));
 }
 
 export async function removeOffer(form: FormData) {
   const supabase = await db();
   const id = str(form, 'invoice_id');
-  await supabase.from('invoices').update({ offer_months: null, offer_amount: null, offer_monthly: null, offer_until: null, offer_title: null, offer_free_setup: false, offer_setup: 0 }).eq('id', id).is('offer_accepted_at', null);
+  await updateInvoiceRow(supabase, id, { offer_months: null, offer_amount: null, offer_monthly: null, offer_until: null, offer_title: null, offer_free_setup: false, offer_setup: 0 }, (q) => q.is('offer_accepted_at', null));
   revalidatePath(`/invoices/${id}`);
 }
 
@@ -411,6 +435,7 @@ export async function applyOfferToAll(_: unknown, form: FormData): Promise<{ ok?
   const { data: settings } = await supabase.from('settings').select('*').eq('id', 1).single();
 
   let done = 0, skipped = 0, sent = 0;
+  let needNote = '';
   for (const inv of (invs ?? []) as any[]) {
     if (inv.offer_accepted_at || (inv.offer_months && !replace)) { skipped++; continue; }
     const mine = (items ?? []).filter((i: any) => i.invoice_id === inv.id) as any;
@@ -418,11 +443,13 @@ export async function applyOfferToAll(_: unknown, form: FormData): Promise<{ ok?
     if (!monthly) { skipped++; continue; }
     const setup = setupCharge(mine);
     const price = Math.floor((monthly * (months - free)) / 5000) * 5000;
-    const { error: e } = await supabase.from('invoices').update({
+    const { missing, error: e } = await updateInvoiceRow(supabase, inv.id, {
       offer_months: months, offer_amount: price, offer_monthly: monthly, offer_until: until, offer_title: title, offer_accepted_at: null,
       offer_free_setup: freeSetup, offer_setup: setup,
-    }).eq('id', inv.id);
-    if (e) return { error: e.message.includes('offer_') ? 'Run supabase/migrations/0004, 0005 and 0006 (offer files) in Supabase first.' : e.message };
+    });
+    if (e) return { error: e };
+    if (NEED(missing) === '0004') return { error: 'Run supabase/migrations/0004_pay_now_offer.sql in Supabase first.' };
+    if (missing.length) needNote = NEED(missing);
     done++;
     if (send && settings && inv.status !== 'draft') {
       const fresh = { ...inv, offer_months: months, offer_amount: price, offer_monthly: monthly, offer_until: until, offer_title: title, offer_free_setup: freeSetup, offer_setup: setup };
@@ -431,5 +458,6 @@ export async function applyOfferToAll(_: unknown, form: FormData): Promise<{ ok?
     }
   }
   revalidatePath('/invoices');
-  return { ok: `${title} added to ${done} invoice${done === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: no monthly line, already has an offer, or already taken)` : ''}.${send ? ` Sent to ${sent} client${sent === 1 ? '' : 's'}.` : ''}` };
+  const warn = needNote ? ` Note: run supabase/migrations/${needNote === '0005' ? '0005_offer_title.sql and 0006_offer_free_setup.sql' : '0006_offer_free_setup.sql'} in Supabase so the ${needNote === '0005' ? 'offer name and free setup fee' : 'free setup fee'} also show.` : '';
+  return { ok: `${title} added to ${done} invoice${done === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: no monthly line, already has an offer, or already taken)` : ''}.${send ? ` Sent to ${sent} client${sent === 1 ? '' : 's'}.` : ''}${warn}` };
 }
