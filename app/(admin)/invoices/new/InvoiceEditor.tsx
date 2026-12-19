@@ -24,6 +24,8 @@ export function InvoiceEditor(props: { clients: { id: string; name: string }[]; 
     setLines((ls) => [...ls.filter((l) => l.description || l.unit_price), { description: `${p.name} · ${label}`, quantity: 1, unit_price: Number(price), kind }]);
   };
   const [qp, setQp] = useState(props.products[0]?.id ?? '');
+  // Price a line had before it was ticked Free, so unticking brings it back.
+  const [freeWas, setFreeWas] = useState<Record<number, number>>({});
 
   return (
     <form action={ed ? updateInvoice : createInvoice} className="grid gap-6">
@@ -65,8 +67,17 @@ export function InvoiceEditor(props: { clients: { id: string; name: string }[]; 
                 <tr key={i}>
                   <td className="td"><label className="sr-only" htmlFor={`d${i}`}>Description</label><input id={`d${i}`} className="input" value={l.description} onChange={(e) => set(i, { description: e.target.value })} placeholder="e.g. TheDashboard · monthly subscription" /></td>
                   <td className="td"><label className="sr-only" htmlFor={`q${i}`}>Quantity</label><input id={`q${i}`} className="input num" type="number" min={0} step="any" value={l.quantity} onChange={(e) => set(i, { quantity: Number(e.target.value) })} /></td>
-                  <td className="td"><label className="sr-only" htmlFor={`p${i}`}>Unit price</label><input id={`p${i}`} className="input num" type="number" min={0} step="any" value={l.unit_price} onChange={(e) => set(i, { unit_price: Number(e.target.value) })} /></td>
-                  <td className="td num text-right font-medium">{tzs(Number(l.quantity || 0) * Number(l.unit_price || 0))}</td>
+                  <td className="td">
+                    <label className="sr-only" htmlFor={`p${i}`}>Unit price</label>
+                    <input id={`p${i}`} className="input num" type="number" min={0} step="any" value={l.unit_price} onChange={(e) => set(i, { unit_price: Number(e.target.value) })} />
+                    <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted">
+                      <input type="checkbox" className="accent-teal" checked={Number(l.unit_price) === 0}
+                        onChange={(e) => set(i, { unit_price: e.target.checked ? 0 : Number(freeWas[i] ?? 0) })}
+                        onClick={() => { if (Number(l.unit_price) > 0) setFreeWas((w) => ({ ...w, [i]: Number(l.unit_price) })); }} />
+                      Free
+                    </label>
+                  </td>
+                  <td className="td num text-right font-medium">{Number(l.unit_price) === 0 && l.description ? <span className="font-bold text-teal-ink">FREE</span> : tzs(Number(l.quantity || 0) * Number(l.unit_price || 0))}</td>
                   <td className="td"><button type="button" aria-label="Remove line" className="rounded-lg px-2 py-1 text-muted hover:bg-coral-soft hover:text-coral-ink" onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}>✕</button></td>
                 </tr>
               ))}

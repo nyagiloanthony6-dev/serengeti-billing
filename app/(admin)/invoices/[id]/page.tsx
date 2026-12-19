@@ -68,7 +68,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
               <thead><tr><th className="th">Description</th><th className="th text-right">Qty</th><th className="th text-right">Unit price</th><th className="th text-right">Amount</th></tr></thead>
               <tbody>
                 {(items ?? []).map((it: any) => (
-                  <tr key={it.id}><td className="td">{it.description}</td><td className="td num text-right">{Number(it.quantity)}</td><td className="td num text-right">{tzs(it.unit_price)}</td><td className="td num text-right">{tzs(it.amount)}</td></tr>
+                  <tr key={it.id}><td className="td">{it.description}</td><td className="td num text-right">{Number(it.quantity)}</td><td className="td num text-right">{Number(it.unit_price) === 0 ? <span className="font-bold text-teal-ink">FREE</span> : tzs(it.unit_price)}</td><td className="td num text-right">{Number(it.unit_price) === 0 ? <span className="font-bold text-teal-ink">FREE</span> : tzs(it.amount)}</td></tr>
                 ))}
               </tbody>
             </table>

@@ -74,8 +74,8 @@ export function InvoicePdf({ inv, client, items, payments, settings }: { inv: In
             <View key={it.id} style={s.row} wrap={false}>
               <Text style={[s.td, { flex: 1, paddingRight: 8 }]}>{it.description}</Text>
               <Text style={[s.td, { width: 40, textAlign: 'right' }]}>{Number(it.quantity)}</Text>
-              <Text style={[s.td, { width: 90, textAlign: 'right' }]}>{tzs(it.unit_price)}</Text>
-              <Text style={[s.td, { width: 95, textAlign: 'right' }]}>{tzs(it.amount)}</Text>
+              <Text style={[s.td, { width: 90, textAlign: 'right' }, Number(it.unit_price) === 0 ? { fontFamily: 'Helvetica-Bold', color: C.teal } : {}]}>{Number(it.unit_price) === 0 ? 'FREE' : tzs(it.unit_price)}</Text>
+              <Text style={[s.td, { width: 95, textAlign: 'right' }, Number(it.unit_price) === 0 ? { fontFamily: 'Helvetica-Bold', color: C.teal } : {}]}>{Number(it.unit_price) === 0 ? 'FREE' : tzs(it.amount)}</Text>
             </View>
           ))}
         </View>
