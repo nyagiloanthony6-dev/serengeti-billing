@@ -6,7 +6,7 @@ import { suggestedOffer } from '@/lib/offer';
 
 const tzs = (n: number) => 'TSh ' + Math.round(n).toLocaleString('en-US');
 
-export function OfferForm({ invoiceId, monthly, until, initial }: { invoiceId: string; monthly: number; until: string; initial?: { months: number; amount: number; until: string | null } }) {
+export function OfferForm({ invoiceId, monthly, until, title, initial }: { invoiceId: string; monthly: number; until: string; title: string; initial?: { months: number; amount: number; until: string | null; title?: string | null } }) {
   const [months, setMonths] = useState(initial?.months ?? 12);
   const [amount, setAmount] = useState(String(initial?.amount ?? suggestedOffer(monthly, 12)));
   const standard = monthly * months;
@@ -28,9 +28,14 @@ export function OfferForm({ invoiceId, monthly, until, initial }: { invoiceId: s
           <input id="of-amount" name="amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} className="input num" />
         </label>
       </div>
-      <label className="label" htmlFor="of-until">Offer ends
-        <input id="of-until" name="until" type="date" defaultValue={initial?.until ?? until} className="input" />
-      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="label" htmlFor="of-title">Offer name
+          <input id="of-title" name="title" defaultValue={initial?.title ?? title} className="input" placeholder="End-of-year offer" />
+        </label>
+        <label className="label" htmlFor="of-until">Offer ends
+          <input id="of-until" name="until" type="date" defaultValue={initial?.until ?? until} className="input" />
+        </label>
+      </div>
       <p className={`rounded-xl px-3 py-2.5 text-sm ${bad ? 'bg-coral-soft text-coral-ink' : 'bg-teal-soft text-teal-ink'}`}>
         {bad
           ? `The price must be below the normal ${tzs(standard)}.`

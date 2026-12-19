@@ -3,8 +3,13 @@ import { fmtDate, tzs } from './format';
 
 export type OfferInvoice = Invoice & {
   offer_months?: number | null; offer_amount?: number | null; offer_monthly?: number | null;
-  offer_until?: string | null; offer_accepted_at?: string | null;
+  offer_until?: string | null; offer_accepted_at?: string | null; offer_title?: string | null;
 };
+
+/** Name of the offer: the one set, else a sensible default for the time of year. */
+export const offerTitle = (inv: { offer_title?: string | null }) => inv.offer_title?.trim() || 'Pay-now offer';
+export const defaultOfferTitle = (today: string) => (today.slice(5, 7) === '12' ? 'End-of-year offer' : today.slice(5, 7) === '01' ? 'New year offer' : 'Pay-now offer');
+export const yearEnd = (today: string) => (today.slice(5, 7) === '12' || today.slice(5, 7) === '11' ? `${today.slice(0, 4)}-12-31` : null);
 
 /** The normal monthly charge on an invoice: the sum of its monthly-subscription lines, before VAT. */
 export const monthlyCharge = (items: Pick<InvoiceItem, 'kind' | 'quantity' | 'unit_price'>[]) =>
@@ -39,5 +44,5 @@ export function offerMessage(inv: OfferInvoice, today: string): string | null {
   const f = offerFigures(inv);
   if (!f || !offerOpen(inv, today)) return null;
   const extra = Math.abs(f.payNow - f.price * f.vat) > 1 ? ` Total to pay now with the other items: ${tzs(f.payNow)}.` : '';
-  return `OFFER: ${f.months} months for ${tzs(f.price)} instead of ${f.months} x ${tzs(f.monthly)} = ${tzs(f.standard)}. You save ${tzs(f.saving)}.${extra}${inv.offer_until ? ` Valid until ${fmtDate(inv.offer_until)}.` : ''}`;
+  return `${offerTitle(inv).toUpperCase()}: ${f.months} months for ${tzs(f.price)} instead of ${f.months} x ${tzs(f.monthly)} = ${tzs(f.standard)}. You save ${tzs(f.saving)}.${extra}${inv.offer_until ? ` Valid until ${fmtDate(inv.offer_until)}.` : ''}`;
 }

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { addDays, addMonths, fmtDate, todayTZ } from '@/lib/format';
-import { monthlyCharge, offerFigures, offerOpen, type OfferInvoice } from '@/lib/offer';
+import { monthlyCharge, offerFigures, offerOpen, offerTitle, type OfferInvoice } from '@/lib/offer';
 import { runMonthlyBilling, runReminders } from '@/lib/billing';
 import { notifyClient } from '@/lib/notify';
 import type { Client, Invoice, Settings } from '@/lib/types';
@@ -326,16 +326,16 @@ export async function saveOffer(form: FormData) {
   if (amount <= 0 || amount >= monthly * months) throw new Error('The offer price must be less than the normal price for those months.');
   const { error } = await supabase.from('invoices').update({
     offer_months: months, offer_amount: amount, offer_monthly: monthly,
-    offer_until: str(form, 'until') || null, offer_accepted_at: null,
+    offer_until: str(form, 'until') || null, offer_accepted_at: null, offer_title: str(form, 'title') || null,
   }).eq('id', id);
-  if (error) throw new Error(error.message.includes('offer_') ? 'Run supabase/migrations/0004_pay_now_offer.sql in Supabase first.' : error.message);
+  if (error) throw new Error(error.message.includes('offer_') ? 'Run supabase/migrations/0004_pay_now_offer.sql and 0005_offer_title.sql in Supabase first.' : error.message);
   revalidatePath(`/invoices/${id}`);
 }
 
 export async function removeOffer(form: FormData) {
   const supabase = await db();
   const id = str(form, 'invoice_id');
-  await supabase.from('invoices').update({ offer_months: null, offer_amount: null, offer_monthly: null, offer_until: null }).eq('id', id).is('offer_accepted_at', null);
+  await supabase.from('invoices').update({ offer_months: null, offer_amount: null, offer_monthly: null, offer_until: null, offer_title: null }).eq('id', id).is('offer_accepted_at', null);
   revalidatePath(`/invoices/${id}`);
 }
 
@@ -373,7 +373,7 @@ async function takeOffer(supabase: Awaited<ReturnType<typeof db>>, id: string) {
     invoice_id: id,
     subscription_id: subIds[0] ?? null,
     kind: 'monthly',
-    description: `${names.join(' + ')} · ${f.months} months prepaid (${fmtDate(start)} – ${fmtDate(end)}) · pay-now offer, normal price ${f.months} × ${f.monthly.toLocaleString('en-US')}`,
+    description: `${names.join(' + ')} · ${f.months} months prepaid (${fmtDate(start)} – ${fmtDate(end)}) · ${offerTitle(o).toLowerCase()}, normal price ${f.months} × ${f.monthly.toLocaleString('en-US')}`,
     quantity: 1,
     unit_price: f.price,
     sort: Math.min(...monthlyLines.map((i: any) => Number(i.sort))),
@@ -383,4 +383,41 @@ async function takeOffer(supabase: Awaited<ReturnType<typeof db>>, id: string) {
   await supabase.from('invoices').update({ offer_accepted_at: new Date().toISOString(), period_start: start, period_end: end, status: o.status === 'draft' ? 'sent' : o.status }).eq('id', id);
   await supabase.rpc('recalc_invoice', { p_invoice: id });
   if (subIds.length) await supabase.from('subscriptions').update({ prepaid_until: end }).in('id', subIds);
+}
+
+/** Campaign: put the same offer (e.g. End-of-year: 12 months, 2 free) on every unpaid invoice with a monthly line. */
+export async function applyOfferToAll(_: unknown, form: FormData): Promise<{ ok?: string; error?: string }> {
+  const supabase = await db();
+  const months = Math.round(num(form, 'months'));
+  const free = Math.round(num(form, 'free'));
+  const until = str(form, 'until') || null;
+  const title = str(form, 'title') || 'End-of-year offer';
+  const replace = str(form, 'replace') === '1';
+  const send = str(form, 'send') === '1';
+  if (months < 2 || free < 1 || free >= months) return { error: 'Free months must be at least 1 and fewer than the months.' };
+
+  const { data: invs, error } = await supabase.from('invoices').select('*, clients(*)').in('status', ['draft', 'sent', 'partially_paid']);
+  if (error) return { error: error.message };
+  const { data: items } = await supabase.from('invoice_items').select('invoice_id, kind, quantity, unit_price').in('invoice_id', (invs ?? []).map((i: any) => i.id));
+  const { data: settings } = await supabase.from('settings').select('*').eq('id', 1).single();
+
+  let done = 0, skipped = 0, sent = 0;
+  for (const inv of (invs ?? []) as any[]) {
+    if (inv.offer_accepted_at || (inv.offer_months && !replace)) { skipped++; continue; }
+    const monthly = monthlyCharge((items ?? []).filter((i: any) => i.invoice_id === inv.id) as any);
+    if (!monthly) { skipped++; continue; }
+    const price = Math.floor((monthly * (months - free)) / 5000) * 5000;
+    const { error: e } = await supabase.from('invoices').update({
+      offer_months: months, offer_amount: price, offer_monthly: monthly, offer_until: until, offer_title: title, offer_accepted_at: null,
+    }).eq('id', inv.id);
+    if (e) return { error: e.message.includes('offer_') ? 'Run supabase/migrations/0004_pay_now_offer.sql and 0005_offer_title.sql in Supabase first.' : e.message };
+    done++;
+    if (send && settings && inv.status !== 'draft') {
+      const fresh = { ...inv, offer_months: months, offer_amount: price, offer_monthly: monthly, offer_until: until, offer_title: title };
+      const r = await notifyClient(supabase, 'reminder', fresh as Invoice, inv.clients as Client, settings as Settings);
+      if (r.length) sent++;
+    }
+  }
+  revalidatePath('/invoices');
+  return { ok: `${title} added to ${done} invoice${done === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: no monthly line, already has an offer, or already taken)` : ''}.${send ? ` Sent to ${sent} client${sent === 1 ? '' : 's'}.` : ''}` };
 }

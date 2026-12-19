@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabase/server';
 import { fmtDate, tzs, todayTZ } from '@/lib/format';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { smsConfigured, emailConfigured } from '@/lib/notify';
+import { defaultOfferTitle, offerOpen, offerTitle, yearEnd } from '@/lib/offer';
+import { OfferCampaign } from './OfferCampaign';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,12 +30,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { f
   if (filter === 'draft') q = q.eq('status', 'draft');
   if (filter === 'void') q = q.eq('status', 'void');
   const { data: invoices } = await q;
+  const today = todayTZ();
+  const { count: openCount } = await supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['draft', 'sent', 'partially_paid']);
 
   return (
     <>
       <PageHeader kicker="Invoices" title="Invoices">
         <Link href="/invoices/new" className="btn-primary">New invoice</Link>
       </PageHeader>
+      <OfferCampaign title={defaultOfferTitle(today) === 'Pay-now offer' ? 'Pay-now offer' : defaultOfferTitle(today)} until={yearEnd(today) ?? today} canSend={smsConfigured() || emailConfigured()} open={openCount ?? 0} />
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filter invoices">
         {FILTERS.map((f) => (
           <Link key={f.key} href={`/invoices?filter=${f.key}`} role="tab" aria-selected={filter === f.key}
@@ -47,7 +53,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { f
           <tbody>
             {(invoices ?? []).map((i: any) => (
               <tr key={i.id} className="hover:bg-canvas">
-                <td className="td"><Link href={`/invoices/${i.id}`} className="font-medium text-indigo hover:underline">{i.number}</Link>{i.auto_generated && <span className="ml-2 font-mono text-[10px] uppercase text-muted">auto</span>}</td>
+                <td className="td"><Link href={`/invoices/${i.id}`} className="font-medium text-indigo hover:underline">{i.number}</Link>{i.auto_generated && <span className="ml-2 font-mono text-[10px] uppercase text-muted">auto</span>}{offerOpen(i, today) && <span className="ml-2 whitespace-nowrap rounded-full bg-saffron-soft px-2 py-0.5 text-[10px] font-bold uppercase text-saffron-ink">{offerTitle(i)}</span>}{i.offer_accepted_at && <span className="ml-2 whitespace-nowrap rounded-full bg-teal-soft px-2 py-0.5 text-[10px] font-bold uppercase text-teal-ink">Offer taken</span>}</td>
                 <td className="td">{i.clients?.name}</td>
                 <td className="td">{fmtDate(i.issue_date)}</td>
                 <td className="td">{fmtDate(i.due_date)}</td>

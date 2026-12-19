@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { SubmitButton } from '@/components/SubmitButton';
 import { acceptOffer, deleteDraft, deletePayment, recordPayment, removeOffer, sendInvoiceReminder, setInvoiceStatus } from '../../../actions';
-import { monthlyCharge, offerFigures, offerOpen, type OfferInvoice } from '@/lib/offer';
+import { defaultOfferTitle, monthlyCharge, offerFigures, offerOpen, offerTitle, yearEnd, type OfferInvoice } from '@/lib/offer';
 import { OfferForm } from './OfferForm';
 import type { Client, Invoice, Settings } from '@/lib/types';
 
@@ -84,7 +84,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
             <div className="mx-5 mb-5 overflow-hidden rounded-2xl border border-saffron/40 bg-gradient-to-br from-saffron-soft to-white">
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-ink">Pay-now offer{oinv.offer_until ? ` · until ${fmtDate(oinv.offer_until)}` : ''}</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-ink">{offerTitle(oinv)}{oinv.offer_until ? ` · until ${fmtDate(oinv.offer_until)}` : ''}</p>
                   <p className="mt-1 text-sm"><span className="font-semibold">{offer.months} months</span> for <span className="num font-bold">{tzs(offer.price)}</span> instead of {offer.months} × {tzs(offer.monthly)} = <span className="num line-through decoration-coral/60">{tzs(offer.standard)}</span>.</p>
                   {Math.abs(offer.payNow - offer.price * offer.vat) > 1 && <p className="mt-0.5 text-xs text-muted">Total to pay now with the other items: <span className="num font-semibold text-ink">{tzs(offer.payNow)}</span></p>}
                 </div>
@@ -100,7 +100,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
             <section className="card flex items-start gap-3 p-5">
               <span className="chip-icon bg-teal-soft text-teal-ink" aria-hidden="true">✓</span>
               <div className="text-sm">
-                <p className="font-semibold">Client took the pay-now offer</p>
+                <p className="font-semibold">Client took the {offerTitle(oinv).toLowerCase()}</p>
                 <p className="mt-0.5 text-muted">On {fmtDate(oinv.offer_accepted_at.slice(0, 10))}. Covers {fmtDate(inv.period_start)} – {fmtDate(inv.period_end)}. Monthly invoices for this subscription stop until then and start again after.</p>
               </div>
             </section>
@@ -110,7 +110,7 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
             <section className="card p-5">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-semibold">Pay-now offer</h2>
+                  <h2 className="font-semibold">{offer && offerLive ? offerTitle(oinv) : 'Pay-now offer'}</h2>
                   <p className="mt-0.5 text-sm text-muted">Offer several months at a lower price if they pay now. It shows on the PDF and in WhatsApp, SMS and email messages.</p>
                 </div>
               </div>
@@ -124,14 +124,14 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
                   <p className="text-xs text-muted">Recording a payment of {tzs(offer.payNow)} or more switches the invoice automatically.</p>
                   <details>
                     <summary className="cursor-pointer text-sm font-medium text-indigo">Change offer</summary>
-                    <div className="mt-3"><OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date} initial={{ months: offer.months, amount: offer.price, until: oinv.offer_until ?? null }} /></div>
+                    <div className="mt-3"><OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date} title={offerTitle(oinv)} initial={{ months: offer.months, amount: offer.price, until: oinv.offer_until ?? null, title: oinv.offer_title }} /></div>
                   </details>
                   <form action={removeOffer}><input type="hidden" name="invoice_id" value={inv.id} /><button className="text-sm font-medium text-coral-ink hover:underline">Remove offer</button></form>
                 </div>
               ) : (
                 <>
                   {offer && <p className="mb-3 rounded-xl bg-sunk px-3 py-2 text-sm text-muted">The last offer ended on {fmtDate(oinv.offer_until)}. Set a new end date to offer it again.</p>}
-                  <OfferForm invoiceId={inv.id} monthly={monthly} until={inv.due_date > today ? inv.due_date : today}
+                  <OfferForm invoiceId={inv.id} monthly={monthly} until={yearEnd(today) ?? (inv.due_date > today ? inv.due_date : today)} title={defaultOfferTitle(today)}
                     initial={offer ? { months: offer.months, amount: offer.price, until: null } : undefined} />
                 </>
               )}
