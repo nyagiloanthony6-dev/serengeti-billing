@@ -87,9 +87,12 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-ink">{offerTitle(oinv)}{oinv.offer_until ? ` · until ${fmtDate(oinv.offer_until)}` : ''}</p>
                   {offer.freeSetup && <p className="mt-1.5 inline-flex rounded-full bg-indigo px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Setup fee is free{offer.setup ? ` · save ${tzs(offer.setup)}` : ''}</p>}
                   <p className="mt-1 text-sm"><span className="font-semibold">{offer.months} months</span> for <span className="num font-bold">{tzs(offer.price)}</span> instead of {offer.months} × {tzs(offer.monthly)} = <span className="num line-through decoration-coral/60">{tzs(offer.standard)}</span>.</p>
-                  {Math.abs(offer.payNow - offer.price * offer.vat) > 1 && <p className="mt-0.5 text-xs text-muted">Total to pay now with the other items: <span className="num font-semibold text-ink">{tzs(offer.payNow)}</span></p>}
                 </div>
                 <span className="num rounded-full bg-teal px-3 py-1 text-xs font-bold text-white">Save {tzs(offer.saving)}</span>
+              </div>
+              <div className="flex items-end justify-between gap-3 border-t border-saffron/40 px-4 py-3">
+                <span className="font-bold">Total to pay with the offer</span>
+                <span className="num text-xl font-extrabold text-indigo">{tzs(offer.payNow)}</span>
               </div>
             </div>
           )}

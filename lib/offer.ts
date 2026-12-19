@@ -51,7 +51,7 @@ export function offerOpen(inv: OfferInvoice, today: string) {
 export function offerMessage(inv: OfferInvoice, today: string): string | null {
   const f = offerFigures(inv);
   if (!f || !offerOpen(inv, today)) return null;
-  const extra = Math.abs(f.payNow - f.price * f.vat) > 1 ? ` Total to pay now with the other items: ${tzs(f.payNow)}.` : '';
+  const extra = ` TOTAL TO PAY WITH THE OFFER: ${tzs(f.payNow)}.`;
   const setup = f.freeSetup ? ` Setup fee is FREE${f.setup ? ` (normally ${tzs(f.setup)})` : ''}.` : '';
   return `${offerTitle(inv).toUpperCase()}:${setup} ${f.months} months for ${tzs(f.price)} instead of ${f.months} x ${tzs(f.monthly)} = ${tzs(f.standard)}. You save ${tzs(f.saving)}.${extra}${inv.offer_until ? ` Valid until ${fmtDate(inv.offer_until)}.` : ''}`;
 }

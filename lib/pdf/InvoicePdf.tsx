@@ -119,9 +119,11 @@ export function InvoicePdf({ inv, client, items, payments, settings }: { inv: In
               <Text style={{ marginTop: o.freeSetup ? 3 : 6, fontSize: 11 }}>
                 {o.freeSetup ? 'Plus: pay ' : 'Pay '}<Text style={s.bold}>{tzs(o.price)}</Text> for <Text style={s.bold}>{o.months} months</Text> instead of {o.months} × {tzs(o.monthly)} = <Text style={{ textDecoration: 'line-through' }}>{tzs(o.standard)}</Text>.
               </Text>
-              <Text style={[s.muted, { marginTop: 2 }]}>
-                {Math.abs(o.payNow - o.price * o.vat) > 1 ? `Total to pay now with the other items: ${tzs(o.payNow)}. ` : ''}No monthly invoices until the {o.months} months are used.
-              </Text>
+              <Text style={[s.muted, { marginTop: 2 }]}>No monthly invoices until the {o.months} months are used.</Text>
+              <View style={[s.between, { marginTop: 9, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.saffron, alignItems: 'flex-end' }]}>
+                <Text style={[s.bold, { fontSize: 11 }]}>Total to pay with the offer</Text>
+                <Text style={[s.bold, { fontSize: 16, color: C.indigo }]}>{tzs(o.payNow)}</Text>
+              </View>
             </View>
           );
         })()}
